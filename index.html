@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-  <title>RetroQuest 64 // GPS Scavenger Hunt</title>
+  <title>RetroQuest 64 // GPS & Visual Match Hunt</title>
   <!-- 64-Bit Console Fonts -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -11,13 +11,13 @@
 
   <style>
     :root {
-      /* 64-Bit N64 / PS1 Era Color Palette */
+      /* 64-Bit Console Color Palette */
       --bg-dark: #0f111a;
       --chassis-dark: #1b1e2e;
       --card-panel: #24293e;
       --border-highlight: #4f5b82;
       --border-shadow: #0a0b12;
-      
+
       /* Accents */
       --n64-gold: #ffcc00;
       --n64-cyan: #00e5ff;
@@ -152,7 +152,7 @@
       box-shadow: none;
     }
 
-    /* Cartridge Style Header */
+    /* HUD Bar */
     .hud-bar {
       display: flex;
       justify-content: space-between;
@@ -185,7 +185,7 @@
       cursor: pointer;
     }
 
-    /* Radar Hot/Cold Meter (Red = Far, Green = Close) */
+    /* Radar Hot/Cold Meter */
     .radar-box {
       background: rgba(10, 12, 19, 0.7);
       border: 2px solid var(--border-highlight);
@@ -267,24 +267,71 @@
       margin: 10px 0;
     }
 
-    /* Photo Verification Slot */
-    .photo-bay {
+    /* Computer Vision Optical Match Bay */
+    .vision-match-bay {
       border: 2px dashed #4e597c;
-      background: rgba(0, 0, 0, 0.25);
+      background: rgba(0, 0, 0, 0.35);
       border-radius: 8px;
       padding: 12px;
       margin: 12px 0;
       text-align: center;
     }
 
-    .photo-display {
-      max-width: 100%;
-      max-height: 190px;
-      border-radius: 6px;
-      border: 2px solid var(--n64-target-green, #00e676);
+    .vision-meter-track {
+      height: 20px;
+      background: #0a0b12;
+      border-radius: 10px;
+      border: 1px solid #3a425c;
+      overflow: hidden;
+      position: relative;
+      margin: 10px 0;
+    }
+
+    .vision-meter-fill {
+      height: 100%;
+      width: 0%;
+      background: var(--radar-far-red);
+      transition: width 0.4s ease, background-color 0.4s ease;
+    }
+
+    .vision-meter-text {
+      position: absolute;
+      top: 0; left: 0; right: 0; bottom: 0;
+      font-size: 12px;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: #fff;
+    }
+
+    .photo-display-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
       margin-top: 8px;
-      display: none;
+    }
+
+    .photo-thumb-container {
+      background: #0e111a;
+      border: 1px solid #2e354f;
+      border-radius: 6px;
+      padding: 4px;
+      text-align: center;
+    }
+
+    .photo-thumb-container img {
+      width: 100%;
+      height: 110px;
       object-fit: cover;
+      border-radius: 4px;
+    }
+
+    .photo-thumb-label {
+      font-size: 11px;
+      color: var(--text-muted);
+      margin-top: 4px;
+      font-weight: 600;
     }
 
     /* Admin Form Fields */
@@ -318,7 +365,6 @@
       display: none !important;
     }
 
-    /* Trophy / Finish Animations */
     .trophy-container {
       font-size: 72px;
       margin: 16px 0;
@@ -344,7 +390,7 @@
 
   <!-- ================= PLAYER SCREEN ================= -->
   <main id="player-view" class="n64-card">
-    
+
     <div class="mission-header-bar">
       <!-- Back Button for Navigating to Previous Clue -->
       <button class="n64-btn nav-back" id="btn-back-clue" onclick="navigatePreviousClue()">
@@ -368,7 +414,7 @@
         <span id="radar-status-label" style="color: var(--radar-far-red);">RADAR: ACQUIRING...</span>
         <span id="radar-accuracy-text" style="color: var(--text-muted); font-size:11px;">±10m</span>
       </div>
-      
+
       <div class="radar-track">
         <div class="radar-bar" id="radar-fill"></div>
         <div class="radar-overlay-text" id="radar-metric-display">-- METERS AWAY</div>
@@ -384,16 +430,42 @@
       <div id="hint-content" class="hidden" style="margin-top:8px; font-size:16px; color:#fff;"></div>
     </div>
 
-    <!-- Photo Evidence Bay -->
-    <div class="photo-bay" id="photo-upload-container">
-      <p style="font-size:15px; font-weight:600; margin-bottom:6px;" id="photo-status-prompt">
-        📸 REQUIRED: Capture photo evidence at this location!
+    <!-- Computer Vision Optical Scanner Bay -->
+    <div class="vision-match-bay" id="photo-verification-box">
+      <p style="font-size:15px; font-weight:700; margin-bottom:6px; color:var(--n64-gold);" id="photo-status-prompt">
+        📸 STEP 2: CAPTURE TARGET ANSWER PHOTO
       </p>
-      <input type="file" id="camera-file-input" accept="image/*" capture="environment" style="display:none;" onchange="handlePhotoUpload(event)">
-      <button class="n64-btn action" onclick="document.getElementById('camera-file-input').click()">
-        📷 Snap Location Photo
+      <p style="font-size:12px; color:var(--text-muted); margin-bottom:8px;">
+        Must be within range and snap the right object to verify!
+      </p>
+
+      <!-- Optical Match Progress Gauge -->
+      <div class="vision-meter-track" id="scanner-meter-track">
+        <div class="vision-meter-fill" id="scanner-meter-fill"></div>
+        <div class="vision-meter-text" id="scanner-meter-label">OPTICAL SCANNER READY</div>
+      </div>
+
+      <input type="file" id="camera-file-input" accept="image/*" capture="environment" style="display:none;" onchange="handlePlayerPhotoCapture(event)">
+      <button class="n64-btn action" id="btn-snap-photo" onclick="document.getElementById('camera-file-input').click()">
+        📷 Snap Target Photo
       </button>
-      <img id="photo-preview-element" class="photo-display" alt="Evidence photo preview">
+
+      <!-- Side-by-Side Comparison Preview -->
+      <div class="photo-display-grid hidden" id="photo-display-grid">
+        <div class="photo-thumb-container" id="player-thumb-box">
+          <img id="player-photo-preview" alt="Kids Photo">
+          <div class="photo-thumb-label">YOUR PHOTO</div>
+        </div>
+        <div class="photo-thumb-container" id="ref-thumb-box">
+          <img id="reference-photo-preview" alt="Answer Key Target">
+          <div class="photo-thumb-label">ANSWER KEY (TARGET)</div>
+        </div>
+      </div>
+
+      <!-- Parent Override Button (if lighting is tricky) -->
+      <button class="n64-btn secondary hidden" id="btn-parent-override" style="font-size:11px; padding:6px; margin-top:8px;" onclick="parentOverrideVerification()">
+        🔓 Parent Override (Pass This Spot)
+      </button>
     </div>
 
     <!-- Satellite Ping Trigger -->
@@ -407,7 +479,7 @@
     <h1 style="color: var(--n64-gold); font-size: 22px; text-transform: uppercase;">🏆 QUEST COMPLETE! 🏆</h1>
     <div class="trophy-container">🌟</div>
     <p style="font-size: 20px; color: #fff; margin-bottom: 12px;">
-      ALL TARGETS LOCATED!<br>YOU BEAT THE GAME!
+      ALL TARGETS LOCATED & VERIFIED!<br>YOU BEAT THE GAME!
     </p>
     <div class="clue-screen" style="border-left-color: var(--n64-gold);">
       Check with the Game Master to claim your treasure reward!
@@ -430,6 +502,18 @@
       </button>
     </div>
 
+    <!-- Optical Similarity Match Threshold Slider -->
+    <div style="background: #141724; border: 1px solid var(--border-highlight); border-radius:6px; padding: 10px; margin-bottom: 14px;">
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;">
+        <span style="font-size:13px; font-weight:700; color:var(--n64-cyan);">🎯 Optical Match Sensitivity:</span>
+        <span style="font-size:13px; color:var(--n64-gold); font-weight:700;" id="label-sim-threshold">60%</span>
+      </div>
+      <input type="range" id="sim-threshold-slider" min="30" max="85" value="60" style="width:100%;" oninput="updateMatchThreshold(this.value)">
+      <p style="font-size:11px; color:#8e99b7; margin-top:4px;">
+        Lower (45-55%) is forgiving for varying sun/angles. Higher (70-80%) requires strict framing.
+      </p>
+    </div>
+
     <!-- Couch Simulator Mode (1m Near and 3m Medium) -->
     <div style="background: #10121d; border: 1px solid #333a52; border-radius:6px; padding: 10px; margin-bottom: 14px;">
       <p style="font-size: 14px; font-weight:700; color: var(--n64-cyan); margin-bottom: 2px;">🎮 Couch Testing Simulator:</p>
@@ -444,7 +528,7 @@
     <h3 style="font-size: 13px; margin-bottom: 8px; color:var(--text-main);">HUNT CHECKPOINTS</h3>
     <div id="admin-checkpoints-list"></div>
 
-    <!-- Add Checkpoint Form -->
+    <!-- Add Checkpoint Form with Reference Photo Capture -->
     <div style="background: #0f121d; border: 1px dashed var(--border-highlight); border-radius:6px; padding: 12px; margin-top: 10px;">
       <h4 style="font-size: 12px; margin-bottom: 8px; color: var(--n64-cyan);">+ ADD NEW STAGE</h4>
 
@@ -468,6 +552,19 @@
       <button class="n64-btn secondary" onclick="captureAdminLocation()">
         📍 USE CURRENT PHONE GPS COORDS
       </button>
+
+      <!-- Target Answer Key Photo -->
+      <div style="margin: 10px 0; padding: 8px; background: #181c2b; border-radius: 6px;">
+        <label style="font-size: 13px; color:var(--n64-gold); font-weight:700;">📸 Target Answer Key Photo:</label>
+        <p style="font-size: 11px; color: #8e99b7; margin-bottom: 6px;">
+          Snap the exact answer spot. Kids must match this image!
+        </p>
+        <input type="file" id="adm-photo-input" accept="image/*" capture="environment" style="display:none;" onchange="handleAdminReferencePhoto(event)">
+        <button class="n64-btn action" style="font-size:12px; padding:8px;" onclick="document.getElementById('adm-photo-input').click()">
+          📷 Snap Answer Key Photo
+        </button>
+        <img id="adm-photo-preview" style="width:100%; max-height:120px; object-fit:cover; border-radius:4px; display:none; margin-top:6px;" alt="Admin Preview">
+      </div>
 
       <button class="n64-btn" onclick="saveNewCheckpoint()">
         ➕ SAVE CHECKPOINT
@@ -514,6 +611,11 @@
       playTone(523.25, 0.05, 'sine', 0.1);
     }
 
+    function soundBuzzError() {
+      playTone(180, 0.25, 'sawtooth', 0.15);
+      setTimeout(() => playTone(140, 0.35, 'sawtooth', 0.15), 100);
+    }
+
     function soundLevelClear() {
       const notes = [523.25, 659.25, 783.99, 1046.50];
       notes.forEach((freq, idx) => {
@@ -526,6 +628,88 @@
       victoryChords.forEach((freq, idx) => {
         setTimeout(() => playTone(freq, 0.2, 'triangle', 0.15), idx * 110);
       });
+    }
+
+    /* =========================================================
+       COMPUTER VISION: DIFFERENCE HASH & SIMILARITY ENGINE
+       ========================================================= */
+    // Downsample and extract normalized luminance + gradient fingerprint
+    function computeImageFingerprint(imageSrc, callback) {
+      const img = new Image();
+      img.onload = () => {
+        const size = 16;
+        const canvas = document.createElement('canvas');
+        canvas.width = size;
+        canvas.height = size;
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(img, 0, 0, size, size);
+        const data = ctx.getImageData(0, 0, size, size).data;
+
+        const grays = [];
+        let total = 0;
+        for (let i = 0; i < data.length; i += 4) {
+          // Standard ITU-R BT.601 luminance
+          const luma = Math.round(0.299 * data[i] + 0.587 * data[i+1] + 0.114 * data[i+2]);
+          grays.push(luma);
+          total += luma;
+        }
+
+        // Horizontal gradient difference hash
+        let dHash = "";
+        for (let y = 0; y < size; y++) {
+          for (let x = 0; x < size - 1; x++) {
+            const left = grays[y * size + x];
+            const right = grays[y * size + (x + 1)];
+            dHash += (left < right ? "1" : "0");
+          }
+        }
+
+        callback({ grays, avgLuma: total / grays.length, dHash });
+      };
+      img.src = imageSrc;
+    }
+
+    function calculateVisualSimilarity(fp1, fp2) {
+      if (!fp1 || !fp2) return 0;
+
+      // 1. Structural Difference Hash Match
+      let hashMatches = 0;
+      const len = Math.min(fp1.dHash.length, fp2.dHash.length);
+      for (let i = 0; i < len; i++) {
+        if (fp1.dHash[i] === fp2.dHash[i]) hashMatches++;
+      }
+      const hashScore = hashMatches / len;
+
+      // 2. Luminance Profile Match
+      let diffSum = 0;
+      for (let i = 0; i < fp1.grays.length; i++) {
+        diffSum += Math.abs(fp1.grays[i] - fp2.grays[i]);
+      }
+      const maxDiff = fp1.grays.length * 255;
+      const lumaScore = 1 - (diffSum / maxDiff);
+
+      // Blended score (65% structural gradient, 35% overall tone distribution)
+      const finalScore = Math.round(((hashScore * 0.65) + (lumaScore * 0.35)) * 100);
+      return Math.min(100, Math.max(0, finalScore));
+    }
+
+    /* Helper: Compress photo for localStorage */
+    function compressImageToDataURL(file, maxWidth, callback) {
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        const img = new Image();
+        img.onload = () => {
+          const scale = maxWidth / img.width;
+          const canvas = document.createElement('canvas');
+          canvas.width = maxWidth;
+          canvas.height = img.height * scale;
+          const ctx = canvas.getContext('2d');
+          ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+          callback(canvas.toDataURL('image/jpeg', 0.65));
+        };
+        img.src = e.target.result;
+      };
+      reader.readAsDataURL(file);
     }
 
     /* =========================================================
@@ -543,17 +727,17 @@
         lat: 40.712776,
         lng: -74.005974,
         hintDelaySec: 90,
-        requirePhoto: true
+        refPhoto: null // Set via admin
       },
       {
         id: 2,
         title: "STAGE 2: THE ANCIENT OAK",
-        clue: "Proceed toward the tallest leafy giant whose roots hold up the boundary fence. Look for the hollow fork.",
+        clue: "Proceed toward the leafy giant whose roots hold up the boundary fence. Look for the hollow fork.",
         hint: "Near the corner tree by the driveway.",
         lat: 40.712950,
         lng: -74.006200,
         hintDelaySec: 90,
-        requirePhoto: true
+        refPhoto: null
       },
       {
         id: 3,
@@ -563,17 +747,22 @@
         lat: 40.713100,
         lng: -74.005800,
         hintDelaySec: 60,
-        requirePhoto: false
+        refPhoto: null
       }
     ];
 
     let huntData = JSON.parse(localStorage.getItem('retroquest_hunt')) || defaultHunt;
     let currentLevelIndex = parseInt(localStorage.getItem('retroquest_level') || "0");
+    let matchThreshold = parseInt(localStorage.getItem('retroquest_threshold') || "60");
     let hintTimerInterval = null;
     let hintTimeRemaining = 0;
     let watchId = null;
     let simulatedDistanceOverride = null;
-    let hasPhotoEvidence = false;
+
+    let activePlayerPhotoData = null;
+    let activePlayerFingerprint = null;
+    let activeRefFingerprint = null;
+    let tempAdminPhotoData = null;
 
     /* Screen Wake Lock */
     async function requestWakeLock() {
@@ -605,6 +794,8 @@
     function initGame() {
       requestWakeLock();
       startGPSTracking();
+      document.getElementById('sim-threshold-slider').value = matchThreshold;
+      document.getElementById('label-sim-threshold').innerText = `${matchThreshold}%`;
       loadCurrentLevel();
     }
 
@@ -619,7 +810,7 @@
       document.getElementById('mission-heading').innerText = level.title || `STAGE #${currentLevelIndex + 1}`;
       document.getElementById('active-clue-body').innerText = level.clue;
 
-      // Update Back Button Visibility: only enabled if on Level 2 or higher
+      // Update Back Button Visibility: enabled on Level 2+
       const backBtn = document.getElementById('btn-back-clue');
       if (currentLevelIndex > 0) {
         backBtn.style.visibility = 'visible';
@@ -629,19 +820,25 @@
         backBtn.disabled = true;
       }
 
-      // Reset photo state
-      hasPhotoEvidence = false;
-      const photoSection = document.getElementById('photo-upload-container');
-      const photoPreview = document.getElementById('photo-preview-element');
-      photoPreview.style.display = 'none';
-      photoPreview.src = '';
+      // Reset Scanner State
+      activePlayerPhotoData = null;
+      activePlayerFingerprint = null;
+      activeRefFingerprint = null;
+      document.getElementById('photo-display-grid').classList.add('hidden');
+      document.getElementById('btn-parent-override').classList.add('hidden');
+      
+      const fillBar = document.getElementById('scanner-meter-fill');
+      fillBar.style.width = '0%';
+      fillBar.style.backgroundColor = 'var(--radar-far-red)';
+      document.getElementById('scanner-meter-label').innerText = "OPTICAL SCANNER READY";
+      document.getElementById('photo-status-prompt').innerText = "📸 STEP 2: CAPTURE TARGET ANSWER PHOTO";
+      document.getElementById('photo-status-prompt').style.color = "var(--n64-gold)";
 
-      if (level.requirePhoto) {
-        photoSection.classList.remove('hidden');
-        document.getElementById('photo-status-prompt').innerText = "📸 REQUIRED: Snap spot photo to confirm target!";
-        document.getElementById('photo-status-prompt').style.color = "#fff";
-      } else {
-        photoSection.classList.add('hidden');
+      // Pre-compute reference photo fingerprint if exists
+      if (level.refPhoto) {
+        computeImageFingerprint(level.refPhoto, (fp) => {
+          activeRefFingerprint = fp;
+        });
       }
 
       startHintTimer(level.hintDelaySec || 90, level.hint);
@@ -692,7 +889,6 @@
       }
 
       updateRadarUI(distance);
-      checkTriggerConditions(distance, target);
     }
 
     function handleGPSError(err) {
@@ -717,25 +913,22 @@
       metricText.innerText = `${distanceMeters}m (${feet}ft)`;
 
       if (distanceMeters <= TRIGGER_RADIUS_METERS) {
-        // CLOSE / TARGET REACHED -> Green
+        // TARGET LOCKED -> Green
         fillBar.style.width = "100%";
         fillBar.style.backgroundColor = "var(--radar-target-green)";
-        label.innerText = "RADAR: 🎯 TARGET LOCKED (VERY CLOSE!)";
+        label.innerText = "RADAR: 🎯 IN RANGE! SNAP TARGET PHOTO!";
         label.style.color = "var(--radar-target-green)";
       } else if (distanceMeters <= 35) {
-        // APPROACHING -> Yellow / Lime
         fillBar.style.width = "75%";
         fillBar.style.backgroundColor = "var(--radar-near-yellow)";
         label.innerText = "RADAR: 📡 APPROACHING TARGET";
         label.style.color = "var(--radar-near-yellow)";
       } else if (distanceMeters <= 75) {
-        // MEDIUM DISTANCE -> Orange
         fillBar.style.width = "40%";
         fillBar.style.backgroundColor = "var(--radar-mid-orange)";
         label.innerText = "RADAR: ⚠️ DETECTING DISTANT SIGNAL";
         label.style.color = "var(--radar-mid-orange)";
       } else {
-        // FAR AWAY -> Red
         fillBar.style.width = "15%";
         fillBar.style.backgroundColor = "var(--radar-far-red)";
         label.innerText = "RADAR: 🚨 FAR OUT OF RANGE (COLD)";
@@ -743,15 +936,113 @@
       }
     }
 
-    function checkTriggerConditions(distanceMeters, level) {
-      if (distanceMeters <= TRIGGER_RADIUS_METERS) {
-        if (level.requirePhoto && !hasPhotoEvidence) {
-          const prompt = document.getElementById('photo-status-prompt');
-          prompt.innerText = "🎯 SPOT FOUND! Snap camera photo to unlock next level!";
-          prompt.style.color = "var(--n64-gold)";
-          return;
+    /* =========================================================
+       PHOTO CAPTURE & OPTICAL SIMILARITY VERIFICATION
+       ========================================================= */
+    function handlePlayerPhotoCapture(event) {
+      const file = event.target.files[0];
+      if (!file) return;
+
+      const target = huntData[currentLevelIndex];
+      soundPing();
+
+      // Ensure kids are actually within GPS range first
+      let currentDistance = 999;
+      if (simulatedDistanceOverride !== null) {
+        currentDistance = simulatedDistanceOverride;
+      } else if (navigator.geolocation) {
+        // Will check in callback
+      }
+
+      // Compress photo and analyze
+      compressImageToDataURL(file, 280, (compressedDataURL) => {
+        activePlayerPhotoData = compressedDataURL;
+
+        // Show player photo preview
+        document.getElementById('player-photo-preview').src = compressedDataURL;
+        document.getElementById('photo-display-grid').classList.remove('hidden');
+
+        // Animate Scanner HUD
+        const fillBar = document.getElementById('scanner-meter-fill');
+        const meterLabel = document.getElementById('scanner-meter-label');
+        fillBar.style.width = "50%";
+        fillBar.style.backgroundColor = "var(--n64-gold)";
+        meterLabel.innerText = "🔍 ANALYZING OPTICAL SIGNATURE...";
+
+        computeImageFingerprint(compressedDataURL, (playerFp) => {
+          activePlayerFingerprint = playerFp;
+
+          // If no reference photo was saved for this stage, any photo passes
+          if (!target.refPhoto) {
+            fillBar.style.width = "100%";
+            fillBar.style.backgroundColor = "var(--radar-target-green)";
+            meterLabel.innerText = "✅ PHOTO ACCEPTED (NO REF REQUIRED)";
+            validateProgression(true);
+            return;
+          }
+
+          // Show reference preview for visual comparison
+          document.getElementById('reference-photo-preview').src = target.refPhoto;
+
+          // Compute mathematical visual similarity
+          const score = calculateVisualSimilarity(playerFp, activeRefFingerprint);
+          fillBar.style.width = `${score}%`;
+
+          if (score >= matchThreshold) {
+            fillBar.style.backgroundColor = "var(--radar-target-green)";
+            meterLabel.innerText = `🎯 MATCH: ${score}% // TARGET VERIFIED!`;
+            soundCoin();
+            validateProgression(true);
+          } else {
+            fillBar.style.backgroundColor = "var(--radar-far-red)";
+            meterLabel.innerText = `❌ MATCH: ${score}% (REQ: ${matchThreshold}%) - MISMATCH!`;
+            soundBuzzError();
+            document.getElementById('photo-status-prompt').innerText = "⚠️ Image mismatch! Re-frame closer or check the riddle.";
+            document.getElementById('photo-status-prompt').style.color = "var(--radar-far-red)";
+            // Reveal parental override in case lighting was tricky
+            document.getElementById('btn-parent-override').classList.remove('hidden');
+          }
+        });
+      });
+    }
+
+    function validateProgression(imagePassed) {
+      if (!imagePassed) return;
+
+      // Verify GPS proximity
+      if ('geolocation' in navigator && simulatedDistanceOverride === null) {
+        navigator.geolocation.getCurrentPosition(
+          (pos) => {
+            const target = huntData[currentLevelIndex];
+            const dist = calculateDistanceMeters(pos.coords.latitude, pos.coords.longitude, target.lat, target.lng);
+            if (dist <= TRIGGER_RADIUS_METERS) {
+              advanceStage();
+            } else {
+              alert(`📸 Image looks right, but GPS says you are still ${dist}m away! Move closer to the target!`);
+            }
+          },
+          () => advanceStage(), // Fallback if GPS glitches
+          { enableHighAccuracy: true }
+        );
+      } else {
+        // In Couch Simulator or default
+        const dist = simulatedDistanceOverride !== null ? simulatedDistanceOverride : 0;
+        if (dist <= TRIGGER_RADIUS_METERS) {
+          advanceStage();
+        } else {
+          alert(`📸 Photo matched, but you are still ${dist}m away on radar!`);
         }
+      }
+    }
+
+    function parentOverrideVerification() {
+      const pin = prompt("ENTER ADMIN PIN TO OVERRIDE:");
+      if (pin === ADMIN_PIN) {
+        soundCoin();
+        alert("Parental bypass verified!");
         advanceStage();
+      } else if (pin !== null) {
+        alert("INVALID PIN!");
       }
     }
 
@@ -761,34 +1052,10 @@
       currentLevelIndex++;
 
       if (currentLevelIndex < huntData.length) {
-        alert("🎉 TARGET ACQUIRED! ADVANCING TO NEXT MISSION!");
+        alert("🎉 TARGET VERIFIED! ADVANCING TO NEXT MISSION!");
         loadCurrentLevel();
       } else {
         showCelebration();
-      }
-    }
-
-    /* =========================================================
-       PHOTO CAPTURE VERIFICATION
-       ========================================================= */
-    function handlePhotoUpload(event) {
-      const file = event.target.files[0];
-      if (file) {
-        const reader = new FileReader();
-        reader.onload = function(e) {
-          const preview = document.getElementById('photo-preview-element');
-          preview.src = e.target.result;
-          preview.style.display = 'block';
-          hasPhotoEvidence = true;
-          soundCoin();
-
-          const prompt = document.getElementById('photo-status-prompt');
-          prompt.innerText = "✅ EVIDENCE RECORDED!";
-          prompt.style.color = "var(--radar-target-green)";
-
-          triggerManualGPSCheck();
-        };
-        reader.readAsDataURL(file);
       }
     }
 
@@ -860,6 +1127,12 @@
       }
     }
 
+    function updateMatchThreshold(val) {
+      matchThreshold = parseInt(val);
+      localStorage.setItem('retroquest_threshold', matchThreshold.toString());
+      document.getElementById('label-sim-threshold').innerText = `${matchThreshold}%`;
+    }
+
     /* =========================================================
        ADMIN COMMAND CENTER
        ========================================================= */
@@ -895,7 +1168,10 @@
           <p style="margin:4px 0;">${item.clue}</p>
           <p style="font-size:12px; color:#888;">Coords: ${item.lat.toFixed(5)}, ${item.lng.toFixed(5)}</p>
           <p style="font-size:12px; color:var(--n64-gold);">Hint: ${item.hint}</p>
-          <button class="n64-btn danger" style="padding:4px 8px; font-size:10px; width:auto; margin-top:6px;" onclick="deleteCheckpoint(${idx})">🗑️ Delete</button>
+          ${item.refPhoto ? `<img src="${item.refPhoto}" style="height:60px; width:90px; object-fit:cover; border-radius:4px; margin-top:4px; border:1px solid #444;" alt="Target Key">` : `<span style="font-size:11px; color:#ff9100;">⚠️ No Answer Key Photo</span>`}
+          <div style="margin-top:6px;">
+            <button class="n64-btn danger" style="padding:4px 8px; font-size:10px; width:auto;" onclick="deleteCheckpoint(${idx})">🗑️ Delete</button>
+          </div>
         `;
         list.appendChild(div);
       });
@@ -913,6 +1189,19 @@
           (err) => alert("GPS Error: " + err.message),
           { enableHighAccuracy: true }
         );
+      }
+    }
+
+    function handleAdminReferencePhoto(event) {
+      const file = event.target.files[0];
+      if (file) {
+        compressImageToDataURL(file, 220, (dataURL) => {
+          tempAdminPhotoData = dataURL;
+          const preview = document.getElementById('adm-photo-preview');
+          preview.src = dataURL;
+          preview.style.display = 'block';
+          soundCoin();
+        });
       }
     }
 
@@ -935,7 +1224,7 @@
         lat: lat,
         lng: lng,
         hintDelaySec: 90,
-        requirePhoto: true
+        refPhoto: tempAdminPhotoData || null
       };
 
       huntData.push(newSpot);
@@ -946,8 +1235,10 @@
       document.getElementById('adm-new-hint').value = "";
       document.getElementById('adm-new-lat').value = "";
       document.getElementById('adm-new-lng').value = "";
+      document.getElementById('adm-photo-preview').style.display = "none";
+      tempAdminPhotoData = null;
       soundCoin();
-      alert("Checkpoint added to quest!");
+      alert("Checkpoint with Target Answer Photo added to quest!");
     }
 
     function deleteCheckpoint(index) {
