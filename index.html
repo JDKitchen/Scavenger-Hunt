@@ -8,6 +8,8 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:ital,wght@0,400;0,600;0,700;1,700&family=Press+Start+2P&display=swap" rel="stylesheet">
+  <!-- Lightweight QR Code Generator for Device-to-Device Sync -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
 
   <style>
     :root {
@@ -334,6 +336,22 @@
       font-weight: 600;
     }
 
+    /* Notification Banner */
+    .sync-banner {
+      background: linear-gradient(180deg, #10332c 0%, #08211b 100%);
+      border: 2px solid var(--radar-target-green);
+      border-radius: 8px;
+      padding: 12px;
+      margin-bottom: 12px;
+      text-align: center;
+      animation: pulseBanner 1.5s infinite alternate;
+    }
+
+    @keyframes pulseBanner {
+      from { box-shadow: 0 0 8px rgba(0, 230, 118, 0.2); }
+      to { box-shadow: 0 0 16px rgba(0, 230, 118, 0.6); }
+    }
+
     /* Admin Form Fields */
     .admin-field {
       width: 100%;
@@ -375,6 +393,15 @@
       0%, 100% { transform: translateY(0) rotate(0deg); }
       50% { transform: translateY(-10px) rotate(3deg); }
     }
+
+    /* QR Code Display Container */
+    #qr-container {
+      background: #ffffff;
+      padding: 12px;
+      border-radius: 8px;
+      display: inline-block;
+      margin: 10px auto;
+    }
   </style>
 </head>
 <body>
@@ -387,6 +414,15 @@
     </div>
     <div class="admin-pill" onclick="toggleAdminPanel()">⚙️ ADMIN (PIN)</div>
   </header>
+
+  <!-- Incoming Hunt Import Alert Banner -->
+  <div id="incoming-sync-alert" class="n64-card sync-banner hidden">
+    <h3 style="color:var(--radar-target-green); font-size:16px;">🎮 NEW QUEST CARTRIDGE LOADED!</h3>
+    <p style="font-size:13px; margin:4px 0 10px 0; color:#e0f2f1;">
+      Received custom missions from the Game Master.
+    </p>
+    <button class="n64-btn" onclick="dismissSyncAlert()">▶ START QUEST NOW</button>
+  </div>
 
   <!-- ================= PLAYER SCREEN ================= -->
   <main id="player-view" class="n64-card">
@@ -494,6 +530,32 @@
       <button class="n64-btn danger" style="width:auto; padding:4px 10px; font-size:11px; margin:0;" onclick="toggleAdminPanel()">CLOSE</button>
     </div>
 
+    <!-- 1-CLICK SHARE TO KIDS' PHONES (SOLVES DEVICE-TO-DEVICE SYNC) -->
+    <div style="background: linear-gradient(145deg, #1b2838 0%, #111a24 100%); border: 2px solid var(--n64-cyan); border-radius: 8px; padding: 12px; margin-bottom: 14px;">
+      <h3 style="font-size: 14px; color: var(--n64-cyan); margin-bottom: 4px;">📤 SEND THIS HUNT TO KIDS' PHONES</h3>
+      <p style="font-size: 12px; color: #cbd5e1; margin-bottom: 10px;">
+        Hunts created here stay on this device until shared. Use either method below to instantly beam it to your son's phone:
+      </p>
+
+      <div style="display:flex; flex-direction:column; gap:6px;">
+        <button class="n64-btn action" onclick="shareHuntViaLink()">
+          🔗 COPY PLAYER HUNT LINK (TEXT OR AIRDROP)
+        </button>
+        <button class="n64-btn secondary" onclick="generateHuntQRCode()">
+          📱 SHOW HUNT QR CODE (SON CAN SCAN SCREEN)
+        </button>
+      </div>
+
+      <!-- QR Modal / Container -->
+      <div id="qr-modal-wrapper" class="hidden" style="text-align:center; margin-top:10px; padding-top:10px; border-top:1px dashed #3a4b63;">
+        <p style="font-size:12px; color:var(--n64-gold); margin-bottom:6px; font-weight:700;">
+          Point your son's phone camera at this QR code:
+        </p>
+        <div id="qr-container"></div>
+        <button class="n64-btn danger" style="width:auto; padding:4px 12px; font-size:11px; margin-top:8px;" onclick="hideQRCode()">Close QR</button>
+      </div>
+    </div>
+
     <!-- Quick Hunt Restart Button -->
     <div style="background: rgba(255, 204, 0, 0.1); border: 1px solid var(--n64-gold); border-radius:6px; padding: 10px; margin-bottom: 14px;">
       <p style="font-size:14px; color:#fff; font-weight:600; margin-bottom:6px;">🔄 Hunt Session Control:</p>
@@ -525,7 +587,7 @@
     </div>
 
     <!-- Checkpoint List -->
-    <h3 style="font-size: 13px; margin-bottom: 8px; color:var(--text-main);">HUNT CHECKPOINTS</h3>
+    <h3 style="font-size: 13px; margin-bottom: 8px; color:var(--text-main);">CURRENT HUNT CHECKPOINTS</h3>
     <div id="admin-checkpoints-list"></div>
 
     <!-- Add Checkpoint Form with Reference Photo Capture -->
@@ -571,9 +633,10 @@
       </button>
     </div>
 
-    <!-- Backup / Reset -->
-    <div style="margin-top: 14px;">
-      <button class="n64-btn action" onclick="exportHuntConfig()">📋 COPY HUNT JSON</button>
+    <!-- Manual Code Import / Export -->
+    <div style="margin-top: 14px; padding-top: 10px; border-top: 1px solid var(--border-highlight);">
+      <button class="n64-btn action" onclick="exportHuntConfig()">📋 COPY RAW HUNT JSON</button>
+      <button class="n64-btn secondary" onclick="manualImportHunt()">📥 PASTE / IMPORT HUNT JSON</button>
       <button class="n64-btn danger" onclick="resetDefaultHunt()">⚠️ RESTORE DEMO CHECKPOINTS</button>
     </div>
   </section>
@@ -633,7 +696,6 @@
     /* =========================================================
        COMPUTER VISION: DIFFERENCE HASH & SIMILARITY ENGINE
        ========================================================= */
-    // Downsample and extract normalized luminance + gradient fingerprint
     function computeImageFingerprint(imageSrc, callback) {
       const img = new Image();
       img.onload = () => {
@@ -648,13 +710,11 @@
         const grays = [];
         let total = 0;
         for (let i = 0; i < data.length; i += 4) {
-          // Standard ITU-R BT.601 luminance
           const luma = Math.round(0.299 * data[i] + 0.587 * data[i+1] + 0.114 * data[i+2]);
           grays.push(luma);
           total += luma;
         }
 
-        // Horizontal gradient difference hash
         let dHash = "";
         for (let y = 0; y < size; y++) {
           for (let x = 0; x < size - 1; x++) {
@@ -672,7 +732,6 @@
     function calculateVisualSimilarity(fp1, fp2) {
       if (!fp1 || !fp2) return 0;
 
-      // 1. Structural Difference Hash Match
       let hashMatches = 0;
       const len = Math.min(fp1.dHash.length, fp2.dHash.length);
       for (let i = 0; i < len; i++) {
@@ -680,7 +739,6 @@
       }
       const hashScore = hashMatches / len;
 
-      // 2. Luminance Profile Match
       let diffSum = 0;
       for (let i = 0; i < fp1.grays.length; i++) {
         diffSum += Math.abs(fp1.grays[i] - fp2.grays[i]);
@@ -688,12 +746,11 @@
       const maxDiff = fp1.grays.length * 255;
       const lumaScore = 1 - (diffSum / maxDiff);
 
-      // Blended score (65% structural gradient, 35% overall tone distribution)
       const finalScore = Math.round(((hashScore * 0.65) + (lumaScore * 0.35)) * 100);
       return Math.min(100, Math.max(0, finalScore));
     }
 
-    /* Helper: Compress photo for localStorage */
+    /* Helper: Compress photo down for ultralight URL sync */
     function compressImageToDataURL(file, maxWidth, callback) {
       const reader = new FileReader();
       reader.onload = (e) => {
@@ -705,7 +762,7 @@
           canvas.height = img.height * scale;
           const ctx = canvas.getContext('2d');
           ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-          callback(canvas.toDataURL('image/jpeg', 0.65));
+          callback(canvas.toDataURL('image/jpeg', 0.55));
         };
         img.src = e.target.result;
       };
@@ -716,7 +773,7 @@
        GAME CONFIGURATION & PERSISTENCE
        ========================================================= */
     const ADMIN_PIN = "1234";
-    const TRIGGER_RADIUS_METERS = 18; // Trigger radius threshold
+    const TRIGGER_RADIUS_METERS = 18;
 
     const defaultHunt = [
       {
@@ -727,7 +784,7 @@
         lat: 40.712776,
         lng: -74.005974,
         hintDelaySec: 90,
-        refPhoto: null // Set via admin
+        refPhoto: null
       },
       {
         id: 2,
@@ -789,9 +846,54 @@
     }
 
     /* =========================================================
+       INCOMING HUNT AUTO-DETECTOR (URL Hash / Query String)
+       ========================================================= */
+    function checkForIncomingSharedHunt() {
+      // Look for #hunt= or ?hunt= payload in the address bar
+      const hash = window.location.hash;
+      const urlParams = new URLSearchParams(window.location.search);
+      let incomingData = null;
+
+      try {
+        if (hash.startsWith('#hunt=')) {
+          const encodedStr = hash.substring(6);
+          incomingData = JSON.parse(decodeURIComponent(atob(encodedStr)));
+        } else if (urlParams.has('hunt')) {
+          const encodedStr = urlParams.get('hunt');
+          incomingData = JSON.parse(decodeURIComponent(atob(encodedStr)));
+        }
+      } catch (err) {
+        console.warn("Failed to parse incoming hunt payload:", err);
+      }
+
+      if (incomingData && Array.isArray(incomingData) && incomingData.length > 0) {
+        // Save imported hunt into this device's localStorage
+        huntData = incomingData;
+        currentLevelIndex = 0;
+        localStorage.setItem('retroquest_hunt', JSON.stringify(huntData));
+        localStorage.setItem('retroquest_level', '0');
+
+        // Show banner alert
+        document.getElementById('incoming-sync-alert').classList.remove('hidden');
+        soundLevelClear();
+
+        // Clean the address bar without reloading
+        if (window.history.replaceState) {
+          window.history.replaceState(null, null, window.location.pathname);
+        }
+      }
+    }
+
+    function dismissSyncAlert() {
+      document.getElementById('incoming-sync-alert').classList.add('hidden');
+      loadCurrentLevel();
+    }
+
+    /* =========================================================
        INITIALIZATION & LEVEL RENDERING
        ========================================================= */
     function initGame() {
+      checkForIncomingSharedHunt();
       requestWakeLock();
       startGPSTracking();
       document.getElementById('sim-threshold-slider').value = matchThreshold;
@@ -810,7 +912,6 @@
       document.getElementById('mission-heading').innerText = level.title || `STAGE #${currentLevelIndex + 1}`;
       document.getElementById('active-clue-body').innerText = level.clue;
 
-      // Update Back Button Visibility: enabled on Level 2+
       const backBtn = document.getElementById('btn-back-clue');
       if (currentLevelIndex > 0) {
         backBtn.style.visibility = 'visible';
@@ -820,13 +921,12 @@
         backBtn.disabled = true;
       }
 
-      // Reset Scanner State
       activePlayerPhotoData = null;
       activePlayerFingerprint = null;
       activeRefFingerprint = null;
       document.getElementById('photo-display-grid').classList.add('hidden');
       document.getElementById('btn-parent-override').classList.add('hidden');
-      
+
       const fillBar = document.getElementById('scanner-meter-fill');
       fillBar.style.width = '0%';
       fillBar.style.backgroundColor = 'var(--radar-far-red)';
@@ -834,7 +934,6 @@
       document.getElementById('photo-status-prompt').innerText = "📸 STEP 2: CAPTURE TARGET ANSWER PHOTO";
       document.getElementById('photo-status-prompt').style.color = "var(--n64-gold)";
 
-      // Pre-compute reference photo fingerprint if exists
       if (level.refPhoto) {
         computeImageFingerprint(level.refPhoto, (fp) => {
           activeRefFingerprint = fp;
@@ -846,7 +945,6 @@
       soundCoin();
     }
 
-    /* Previous Clue Navigation */
     function navigatePreviousClue() {
       if (currentLevelIndex > 0) {
         currentLevelIndex--;
@@ -856,7 +954,7 @@
     }
 
     /* =========================================================
-       GPS & INVERTED RADAR LOGIC (Red = Far, Green = Close)
+       GPS & INVERTED RADAR LOGIC
        ========================================================= */
     function startGPSTracking() {
       if (!('geolocation' in navigator)) {
@@ -903,7 +1001,6 @@
       }
     }
 
-    /* Red (Far) -> Amber -> Yellow -> Green (Close) */
     function updateRadarUI(distanceMeters) {
       const fillBar = document.getElementById('radar-fill');
       const label = document.getElementById('radar-status-label');
@@ -913,7 +1010,6 @@
       metricText.innerText = `${distanceMeters}m (${feet}ft)`;
 
       if (distanceMeters <= TRIGGER_RADIUS_METERS) {
-        // TARGET LOCKED -> Green
         fillBar.style.width = "100%";
         fillBar.style.backgroundColor = "var(--radar-target-green)";
         label.innerText = "RADAR: 🎯 IN RANGE! SNAP TARGET PHOTO!";
@@ -946,23 +1042,11 @@
       const target = huntData[currentLevelIndex];
       soundPing();
 
-      // Ensure kids are actually within GPS range first
-      let currentDistance = 999;
-      if (simulatedDistanceOverride !== null) {
-        currentDistance = simulatedDistanceOverride;
-      } else if (navigator.geolocation) {
-        // Will check in callback
-      }
-
-      // Compress photo and analyze
       compressImageToDataURL(file, 280, (compressedDataURL) => {
         activePlayerPhotoData = compressedDataURL;
-
-        // Show player photo preview
         document.getElementById('player-photo-preview').src = compressedDataURL;
         document.getElementById('photo-display-grid').classList.remove('hidden');
 
-        // Animate Scanner HUD
         const fillBar = document.getElementById('scanner-meter-fill');
         const meterLabel = document.getElementById('scanner-meter-label');
         fillBar.style.width = "50%";
@@ -972,7 +1056,6 @@
         computeImageFingerprint(compressedDataURL, (playerFp) => {
           activePlayerFingerprint = playerFp;
 
-          // If no reference photo was saved for this stage, any photo passes
           if (!target.refPhoto) {
             fillBar.style.width = "100%";
             fillBar.style.backgroundColor = "var(--radar-target-green)";
@@ -981,10 +1064,7 @@
             return;
           }
 
-          // Show reference preview for visual comparison
           document.getElementById('reference-photo-preview').src = target.refPhoto;
-
-          // Compute mathematical visual similarity
           const score = calculateVisualSimilarity(playerFp, activeRefFingerprint);
           fillBar.style.width = `${score}%`;
 
@@ -999,7 +1079,6 @@
             soundBuzzError();
             document.getElementById('photo-status-prompt').innerText = "⚠️ Image mismatch! Re-frame closer or check the riddle.";
             document.getElementById('photo-status-prompt').style.color = "var(--radar-far-red)";
-            // Reveal parental override in case lighting was tricky
             document.getElementById('btn-parent-override').classList.remove('hidden');
           }
         });
@@ -1009,7 +1088,6 @@
     function validateProgression(imagePassed) {
       if (!imagePassed) return;
 
-      // Verify GPS proximity
       if ('geolocation' in navigator && simulatedDistanceOverride === null) {
         navigator.geolocation.getCurrentPosition(
           (pos) => {
@@ -1021,11 +1099,10 @@
               alert(`📸 Image looks right, but GPS says you are still ${dist}m away! Move closer to the target!`);
             }
           },
-          () => advanceStage(), // Fallback if GPS glitches
+          () => advanceStage(),
           { enableHighAccuracy: true }
         );
       } else {
-        // In Couch Simulator or default
         const dist = simulatedDistanceOverride !== null ? simulatedDistanceOverride : 0;
         if (dist <= TRIGGER_RADIUS_METERS) {
           advanceStage();
@@ -1134,6 +1211,53 @@
     }
 
     /* =========================================================
+       DEVICE-TO-DEVICE SHARING (Link & QR Code)
+       ========================================================= */
+    function buildShareableURL() {
+      const payloadStr = btoa(encodeURIComponent(JSON.stringify(huntData)));
+      const base = window.location.origin + window.location.pathname;
+      return `${base}#hunt=${payloadStr}`;
+    }
+
+    function shareHuntViaLink() {
+      const shareUrl = buildShareableURL();
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(shareUrl).then(() => {
+          soundCoin();
+          alert("✅ Player Hunt Link copied to clipboard!\n\nText, email, or AirDrop this link to your son's phone!");
+        });
+      } else {
+        prompt("Copy this link and send it to your son's phone:", shareUrl);
+      }
+    }
+
+    function generateHuntQRCode() {
+      const shareUrl = buildShareableURL();
+      const modal = document.getElementById('qr-modal-wrapper');
+      const container = document.getElementById('qr-container');
+      container.innerHTML = "";
+
+      if (typeof QRCode !== 'undefined') {
+        new QRCode(container, {
+          text: shareUrl,
+          width: 210,
+          height: 210,
+          colorDark: "#0f111a",
+          colorLight: "#ffffff",
+          correctLevel: QRCode.CorrectLevel.M
+        });
+        modal.classList.remove('hidden');
+        soundCoin();
+      } else {
+        alert("QR generator script loading. You can use 'COPY PLAYER HUNT LINK' button directly!");
+      }
+    }
+
+    function hideQRCode() {
+      document.getElementById('qr-modal-wrapper').classList.add('hidden');
+    }
+
+    /* =========================================================
        ADMIN COMMAND CENTER
        ========================================================= */
     function toggleAdminPanel() {
@@ -1195,7 +1319,8 @@
     function handleAdminReferencePhoto(event) {
       const file = event.target.files[0];
       if (file) {
-        compressImageToDataURL(file, 220, (dataURL) => {
+        // Compress to 140px thumbnail to ensure URL sharing stays lightweight
+        compressImageToDataURL(file, 140, (dataURL) => {
           tempAdminPhotoData = dataURL;
           const preview = document.getElementById('adm-photo-preview');
           preview.src = dataURL;
@@ -1238,7 +1363,7 @@
       document.getElementById('adm-photo-preview').style.display = "none";
       tempAdminPhotoData = null;
       soundCoin();
-      alert("Checkpoint with Target Answer Photo added to quest!");
+      alert("Checkpoint added! Remember to tap 'COPY PLAYER HUNT LINK' or show the QR code so your kids' phones receive it!");
     }
 
     function deleteCheckpoint(index) {
@@ -1252,6 +1377,26 @@
     function exportHuntConfig() {
       navigator.clipboard.writeText(JSON.stringify(huntData, null, 2));
       alert("Hunt JSON copied to clipboard!");
+    }
+
+    function manualImportHunt() {
+      const jsonStr = prompt("PASTE HUNT JSON CONFIGURATION HERE:");
+      if (!jsonStr) return;
+      try {
+        const parsed = JSON.parse(jsonStr);
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          huntData = parsed;
+          currentLevelIndex = 0;
+          localStorage.setItem('retroquest_hunt', JSON.stringify(huntData));
+          localStorage.setItem('retroquest_level', '0');
+          renderAdminCheckpoints();
+          alert("✅ Hunt imported successfully!");
+        } else {
+          alert("Invalid JSON format.");
+        }
+      } catch (err) {
+        alert("Error parsing JSON: " + err.message);
+      }
     }
 
     function resetDefaultHunt() {
